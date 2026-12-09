@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Idempotency Simülasyonu — Gerçekçi Mobil Uygulama Arayüzü</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    @keyframes pulsePop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+    .pop {
+      animation: pulsePop 0.25s ease-out;
+    }
+    .log-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .log-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .log-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+  <div class="max-w-6xl mx-auto px-4 py-5 sm:py-7">
+    <!-- Top Bar -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-slate-800/80">
+      <div>
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-medium mb-1.5">
+          <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
+          Anonim Vaka Analizi • Mobil Uygulama Simülasyonu
+        </div>
+        <h1 class="text-lg sm:text-2xl font-bold tracking-tight text-white">
+          "Kullanıcı Buna Basmaz" Hatası vs. Idempotency Çözümü
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+          Solda hatanın yaşandığı mobil uygulama, sağda ise sunucu taraflı düzeltilmiş sistem yer alır.
+        </p>
+      </div>
+
+      <!-- Recording Controls -->
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button id="btn-both-once" type="button"
+          class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold transition shadow-md shadow-indigo-950/60 cursor-pointer">
+          İkisine Birden Bas (1x)
+        </button>
+        <button id="btn-both-burst" type="button"
+          class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold transition shadow-md cursor-pointer">
+          Otomatik 5x Tıkla
+        </button>
+        <button id="btn-reset" type="button"
+          class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs sm:text-sm font-medium transition cursor-pointer">
+          Sıfırla
+        </button>
+      </div>
+    </header>
+
+    <!-- Dual Phone Comparison -->
+    <main class="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-6 items-start">
+
+      <!-- ================= LEFT: VULNERABLE PHONE ================= -->
+      <section class="flex flex-col items-center gap-4 w-full">
+        <!-- Label -->
+        <div class="flex items-center justify-between w-full max-w-[360px] px-1">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-bold uppercase tracking-wider">
+            <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+            Hatalı Sistem
+          </span>
+          <span class="text-xs text-slate-400 font-medium">Tekillik kontrolü yok</span>
+        </div>
+
+        <!-- Phone Frame -->
+        <div class="w-full max-w-[360px] bg-slate-900 rounded-[2.6rem] p-3 border-[3px] border-rose-500/40 shadow-2xl shadow-rose-950/20">
+          <!-- Phone Screen -->
+          <div class="bg-slate-50 text-slate-900 rounded-[2rem] overflow-hidden flex flex-col relative">
+            <!-- Status Bar & Notch -->
+            <div class="bg-gradient-to-r from-sky-700 to-indigo-700 text-white px-5 pt-2.5 pb-4">
+              <div class="flex items-center justify-between text-[11px] font-semibold opacity-95 mb-3">
+                <span>13:24</span>
+                <div class="w-20 h-4 bg-slate-950/90 rounded-full mx-auto"></div>
+                <div class="flex items-center gap-1.5">
+                  <span>5G</span>
+                  <span class="inline-block w-4 h-2.5 border border-white/80 rounded-[2px] relative">
+                    <span class="absolute inset-y-0.5 left-0.5 right-1 bg-white rounded-[1px]"></span>
+                  </span>
+                </div>
+              </div>
+
+              <!-- App Top Header -->
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center font-extrabold text-sm">
+                    M
+                  </div>
+                  <div>
+                    <div class="text-[11px] text-sky-100 leading-none">MobilHat</div>
+                    <div class="text-sm font-bold leading-tight">Merhaba, Kullanıcı</div>
+                  </div>
+                </div>
+                <!-- Points Pill -->
+                <div class="bg-white/15 backdrop-blur border border-white/25 rounded-full px-3 py-1 flex items-center gap-1.5">
+                  <span class="text-amber-300 text-xs">★</span>
+                  <span id="vuln-points" class="text-xs font-extrabold text-white">0</span>
+                  <span class="text-[10px] text-sky-100">Puan</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- App Body -->
+            <div class="p-4 flex flex-col gap-3 -mt-2 bg-slate-50 rounded-t-2xl">
+              <!-- Usage Summary Card -->
+              <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-semibold text-slate-500">Hattındaki Ek İnternet</span>
+                  <span class="text-[11px] font-semibold text-sky-600 bg-sky-50 px-2 py-0.5 rounded-full">Eğitim Kotası</span>
+                </div>
+                <div class="flex items-baseline justify-between">
+                  <div id="vuln-gb" class="text-2xl font-extrabold text-slate-900">0 GB</div>
+                  <div class="text-[11px] text-slate-400">Aylık maks. 6 GB</div>
+                </div>
+                <div class="w-full h-2 bg-slate-100 rounded-full mt-2 overflow-hidden">
+                  <div id="vuln-gb-bar" class="h-full bg-sky-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <!-- Campaign Card -->
+              <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80 flex flex-col gap-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
+                    Ücretsiz • Ayda 1 Kez
+                  </span>
+                  <span class="text-[11px] font-semibold text-amber-600">+100 Puan</span>
+                </div>
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Eğitim Portalı 6 GB Paketi</h3>
+                  <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                    Paketi hattına ücretsiz tanımla ve Dijital Puan kazan.
+                  </p>
+                </div>
+                <button id="btn-vuln-claim" type="button"
+                  class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white font-bold text-xs shadow-sm transition cursor-pointer">
+                  Ücretsiz Paketi Al (+100 Puan)
+                </button>
+              </div>
+
+              <!-- In-App Toast / Status -->
+              <div id="vuln-status" class="text-[11px] px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 font-medium">
+                Hazır. Butona basarak kullanıcı tıklamasını test et.
+              </div>
+
+              <!-- Quota Mini Bar (Backend Side Effect) -->
+              <div class="bg-rose-50 border border-rose-200/80 rounded-xl p-2.5">
+                <div class="flex justify-between text-[11px] font-semibold text-rose-800 mb-1">
+                  <span>Arka Plan Genel Kotası</span>
+                  <span><span id="vuln-quota">0 / 36</span> (<span id="vuln-quota-pct">0%</span>)</span>
+                </div>
+                <div class="w-full h-1.5 bg-rose-200/70 rounded-full overflow-hidden">
+                  <div id="vuln-bar" class="h-full bg-rose-600 transition-all duration-200" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- App Bottom Navigation -->
+            <div class="bg-white border-t border-slate-200 px-5 py-2 flex items-center justify-between text-[10px] font-medium text-slate-400">
+              <span class="text-indigo-600 font-bold">Ana Sayfa</span>
+              <span>Paketler</span>
+              <span>Dijital Puan</span>
+              <span>Profil</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Server Logs Card -->
+        <div class="w-full max-w-[360px] bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5">
+          <div class="flex items-center justify-between text-xs mb-2">
+            <span class="font-semibold text-slate-200">Sunucu &amp; API Logları</span>
+            <span class="font-mono text-[11px] text-rose-400">ADD_PACKAGE</span>
+          </div>
+          <div id="vuln-logs" class="log-scroll bg-slate-950 border border-slate-800 rounded-xl p-2.5 h-36 overflow-y-auto font-mono text-[11px] space-y-1">
+            <div class="text-slate-500">[SYSTEM] Hatalı akış dinleniyor...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= RIGHT: SECURE (FIXED) PHONE ================= -->
+      <section class="flex flex-col items-center gap-4 w-full">
+        <!-- Label -->
+        <div class="flex items-center justify-between w-full max-w-[360px] px-1">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold uppercase tracking-wider">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            Doğru (Düzeltilmiş) Sistem
+          </span>
+          <span class="text-xs text-emerald-400 font-medium">Idempotency aktif</span>
+        </div>
+
+        <!-- Phone Frame -->
+        <div class="w-full max-w-[360px] bg-slate-900 rounded-[2.6rem] p-3 border-[3px] border-emerald-500/40 shadow-2xl shadow-emerald-950/20">
+          <!-- Phone Screen -->
+          <div class="bg-slate-50 text-slate-900 rounded-[2rem] overflow-hidden flex flex-col relative">
+            <!-- Status Bar & Notch -->
+            <div class="bg-gradient-to-r from-emerald-700 to-teal-700 text-white px-5 pt-2.5 pb-4">
+              <div class="flex items-center justify-between text-[11px] font-semibold opacity-95 mb-3">
+                <span>13:24</span>
+                <div class="w-20 h-4 bg-slate-950/90 rounded-full mx-auto"></div>
+                <div class="flex items-center gap-1.5">
+                  <span>5G</span>
+                  <span class="inline-block w-4 h-2.5 border border-white/80 rounded-[2px] relative">
+                    <span class="absolute inset-y-0.5 left-0.5 right-1 bg-white rounded-[1px]"></span>
+                  </span>
+                </div>
+              </div>
+
+              <!-- App Top Header -->
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-8 h-8 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center font-extrabold text-sm">
+                    M
+                  </div>
+                  <div>
+                    <div class="text-[11px] text-emerald-100 leading-none">MobilHat</div>
+                    <div class="text-sm font-bold leading-tight">Merhaba, Kullanıcı</div>
+                  </div>
+                </div>
+                <!-- Points Pill -->
+                <div class="bg-white/15 backdrop-blur border border-white/25 rounded-full px-3 py-1 flex items-center gap-1.5">
+                  <span class="text-amber-300 text-xs">★</span>
+                  <span id="sec-points" class="text-xs font-extrabold text-white">0</span>
+                  <span class="text-[10px] text-emerald-100">Puan</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- App Body -->
+            <div class="p-4 flex flex-col gap-3 -mt-2 bg-slate-50 rounded-t-2xl">
+              <!-- Usage Summary Card -->
+              <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-semibold text-slate-500">Hattındaki Ek İnternet</span>
+                  <span class="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">Eğitim Kotası</span>
+                </div>
+                <div class="flex items-baseline justify-between">
+                  <div id="sec-gb" class="text-2xl font-extrabold text-slate-900">0 GB</div>
+                  <div class="text-[11px] text-slate-400">Aylık maks. 6 GB</div>
+                </div>
+                <div class="w-full h-2 bg-slate-100 rounded-full mt-2 overflow-hidden">
+                  <div id="sec-gb-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <!-- Campaign Card -->
+              <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/80 flex flex-col gap-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                    Ücretsiz • Ayda 1 Kez
+                  </span>
+                  <span class="text-[11px] font-semibold text-amber-600">+100 Puan</span>
+                </div>
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">Eğitim Portalı 6 GB Paketi</h3>
+                  <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                    Paketi hattına ücretsiz tanımla ve Dijital Puan kazan.
+                  </p>
+                </div>
+                <button id="btn-sec-claim" type="button"
+                  class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold text-xs shadow-sm transition cursor-pointer">
+                  Ücretsiz Paketi Al (+100 Puan)
+                </button>
+              </div>
+
+              <!-- In-App Toast / Status -->
+              <div id="sec-status" class="text-[11px] px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 font-medium">
+                Hazır. İlk istek sonrası aynı dönemdeki tekrarlar engellenir.
+              </div>
+
+              <!-- Security Shield Strip -->
+              <div class="bg-emerald-50 border border-emerald-200/80 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[10px] font-semibold text-emerald-800">Redis Idempotency Kilidi</div>
+                  <code id="sec-key" class="font-mono text-[10px] text-emerald-700 truncate block">user_1042:edu_6gb:2026-12</code>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-[10px] text-emerald-700">Engellenen</div>
+                  <div id="sec-blocked" class="text-sm font-extrabold text-emerald-900">0</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- App Bottom Navigation -->
+            <div class="bg-white border-t border-slate-200 px-5 py-2 flex items-center justify-between text-[10px] font-medium text-slate-400">
+              <span class="text-emerald-700 font-bold">Ana Sayfa</span>
+              <span>Paketler</span>
+              <span>Dijital Puan</span>
+              <span>Profil</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Server Logs Card -->
+        <div class="w-full max-w-[360px] bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5">
+          <div class="flex items-center justify-between text-xs mb-2">
+            <span class="font-semibold text-slate-200">Sunucu &amp; API Logları</span>
+            <span class="font-mono text-[11px] text-emerald-400">State Verification</span>
+          </div>
+          <div id="sec-logs" class="log-scroll bg-slate-950 border border-slate-800 rounded-xl p-2.5 h-36 overflow-y-auto font-mono text-[11px] space-y-1">
+            <div class="text-slate-500">[SYSTEM] Güvenli akış dinleniyor...</div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    const MAX_QUOTA = 36;
+    const USER_ID = 'user_1042';
+    const PACKAGE_ID = 'edu_6gb';
+    const PERIOD = '2026-12';
+
+    const state = {
+      vuln: { gb: 0, points: 0, actions: 0 },
+      sec: { gb: 0, points: 0, blocked: 0, keys: new Set() },
+      burstTimer: null
+    };
+
+    const el = {
+      vulnGb: document.getElementById('vuln-gb'),
+      vulnGbBar: document.getElementById('vuln-gb-bar'),
+      vulnPoints: document.getElementById('vuln-points'),
+      vulnQuota: document.getElementById('vuln-quota'),
+      vulnQuotaPct: document.getElementById('vuln-quota-pct'),
+      vulnBar: document.getElementById('vuln-bar'),
+      vulnStatus: document.getElementById('vuln-status'),
+      vulnLogs: document.getElementById('vuln-logs'),
+      secGb: document.getElementById('sec-gb'),
+      secGbBar: document.getElementById('sec-gb-bar'),
+      secPoints: document.getElementById('sec-points'),
+      secBlocked: document.getElementById('sec-blocked'),
+      secStatus: document.getElementById('sec-status'),
+      secLogs: document.getElementById('sec-logs'),
+      btnVuln: document.getElementById('btn-vuln-claim'),
+      btnSec: document.getElementById('btn-sec-claim'),
+      btnBothOnce: document.getElementById('btn-both-once'),
+      btnBothBurst: document.getElementById('btn-both-burst'),
+      btnReset: document.getElementById('btn-reset')
+    };
+
+    function nowTime() {
+      return new Date().toTimeString().split(' ')[0];
+    }
+
+    function popElement(node) {
+      node.classList.remove('pop');
+      void node.offsetWidth;
+      node.classList.add('pop');
+    }
+
+    function appendLog(container, html) {
+      const line = document.createElement('div');
+      line.innerHTML = html;
+      container.appendChild(line);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function triggerVulnerable() {
+      const t = nowTime();
+      if (state.vuln.actions >= MAX_QUOTA) {
+        el.vulnStatus.className = 'text-[11px] px-3 py-2 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-medium';
+        el.vulnStatus.textContent = `İşlem limiti doldu: Genel ek paket kotasına (${MAX_QUOTA}) ulaşıldı.`;
+        appendLog(
+          el.vulnLogs,
+          `<span class="text-slate-500">[${t}]</span> <span class="text-amber-400">429 LIMIT</span> Genel kota doldu (${MAX_QUOTA}/${MAX_QUOTA})`
+        );
+        return;
+      }
+
+      const firstTime = state.vuln.gb === 0;
+      state.vuln.gb = 6;
+      state.vuln.actions += 1;
+      state.vuln.points += 100;
+
+      const pct = Math.round((state.vuln.actions / MAX_QUOTA) * 100);
+      el.vulnGb.textContent = `${state.vuln.gb} GB`;
+      el.vulnGbBar.style.width = '100%';
+      el.vulnPoints.textContent = state.vuln.points.toLocaleString('tr-TR');
+      el.vulnQuota.textContent = `${state.vuln.actions} / ${MAX_QUOTA}`;
+      el.vulnQuotaPct.textContent = `${pct}%`;
+      el.vulnBar.style.width = `${pct}%`;
+
+      popElement(el.vulnPoints);
+
+      if (firstTime) {
+        el.vulnStatus.className = 'text-[11px] px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 font-medium';
+        el.vulnStatus.textContent = '1. işlem: 6 GB internet ve +100 puan tanımlandı.';
+      } else {
+        el.vulnStatus.className = 'text-[11px] px-3 py-2 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 font-medium';
+        el.vulnStatus.textContent = `Mükerrer (#${state.vuln.actions}): İnternet 6 GB sabit kaldı, ama +100 puan eklendi!`;
+      }
+
+      appendLog(
+        el.vulnLogs,
+        `<span class="text-slate-500">[${t}]</span> <span class="text-rose-400">200 OK</span> ADD_PACKAGE -> +100 Puan (Toplam: ${state.vuln.points}) | 6 GB`
+      );
+    }
+
+    function triggerSecure() {
+      const t = nowTime();
+      const key = `${USER_ID}:${PACKAGE_ID}:${PERIOD}`;
+
+      if (state.sec.keys.has(key)) {
+        state.sec.blocked += 1;
+        el.secBlocked.textContent = state.sec.blocked.toString();
+        popElement(el.secBlocked);
+
+        el.secStatus.className = 'text-[11px] px-3 py-2 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-medium';
+        el.secStatus.textContent = 'Engellendi (409): Bu paket bu dönem zaten tanımlandı. Ek puan verilmedi.';
+
+        appendLog(
+          el.secLogs,
+          `<span class="text-slate-500">[${t}]</span> <span class="text-amber-300">409 CONFLICT</span> Key mevcut -> Puan verilmedi`
+        );
+        return;
+      }
+
+      state.sec.keys.add(key);
+      state.sec.gb = 6;
+      state.sec.points += 100;
+
+      el.secGb.textContent = `${state.sec.gb} GB`;
+      el.secGbBar.style.width = '100%';
+      el.secPoints.textContent = state.sec.points.toLocaleString('tr-TR');
+      el.btnSec.textContent = 'Bu Dönem Tanımlandı ✓ (Tekrar Dene)';
+      popElement(el.secPoints);
+
+      el.secStatus.className = 'text-[11px] px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 font-medium';
+      el.secStatus.textContent = '1. işlem: 6 GB internet ve +100 puan tanımlandı. Anahtar kilitlendi.';
+
+      appendLog(
+        el.secLogs,
+        `<span class="text-slate-500">[${t}]</span> <span class="text-emerald-400">201 CREATED</span> Key kilitlendi -> +100 Puan | 6 GB`
+      );
+    }
+
+    function resetAll() {
+      if (state.burstTimer) {
+        clearInterval(state.burstTimer);
+        state.burstTimer = null;
+      }
+      state.vuln = { gb: 0, points: 0, actions: 0 };
+      state.sec = { gb: 0, points: 0, blocked: 0, keys: new Set() };
+
+      el.vulnGb.textContent = '0 GB';
+      el.vulnGbBar.style.width = '0%';
+      el.vulnPoints.textContent = '0';
+      el.vulnQuota.textContent = `0 / ${MAX_QUOTA}`;
+      el.vulnQuotaPct.textContent = '0%';
+      el.vulnBar.style.width = '0%';
+      el.vulnStatus.className = 'text-[11px] px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 font-medium';
+      el.vulnStatus.textContent = 'Hazır. Butona basarak kullanıcı tıklamasını test et.';
+      el.vulnLogs.innerHTML = '<div class="text-slate-500">[SYSTEM] Hatalı akış dinleniyor...</div>';
+
+      el.secGb.textContent = '0 GB';
+      el.secGbBar.style.width = '0%';
+      el.secPoints.textContent = '0';
+      el.secBlocked.textContent = '0';
+      el.btnSec.textContent = 'Ücretsiz Paketi Al (+100 Puan)';
+      el.secStatus.className = 'text-[11px] px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 font-medium';
+      el.secStatus.textContent = 'Hazır. İlk istek sonrası aynı dönemdeki tekrarlar engellenir.';
+      el.secLogs.innerHTML = '<div class="text-slate-500">[SYSTEM] Güvenli akış dinleniyor...</div>';
+    }
+
+    el.btnVuln.addEventListener('click', triggerVulnerable);
+    el.btnSec.addEventListener('click', triggerSecure);
+
+    el.btnBothOnce.addEventListener('click', () => {
+      triggerVulnerable();
+      triggerSecure();
+    });
+
+    el.btnBothBurst.addEventListener('click', () => {
+      if (state.burstTimer) {
+        clearInterval(state.burstTimer);
+        state.burstTimer = null;
+      }
+      let count = 0;
+      triggerVulnerable();
+      triggerSecure();
+      count += 1;
+      state.burstTimer = setInterval(() => {
+        if (count >= 5) {
+          clearInterval(state.burstTimer);
+          state.burstTimer = null;
+          return;
+        }
+        triggerVulnerable();
+        triggerSecure();
+        count += 1;
+      }, 320);
+    });
+
+    el.btnReset.addEventListener('click', resetAll);
+  </script>
+</body>
+</html>
