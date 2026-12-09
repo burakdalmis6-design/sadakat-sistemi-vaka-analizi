@@ -1,5 +1,7 @@
 # Sadakat Sistemlerinde Idempotency Vaka Analizi
 
+**[Canlı Simülasyonu Aç](https://burakdalmis6-design.github.io/sadakat-sistemi-vaka-analizi/)**
+
 Mobil uygulamalarda sıkça karşılaşılan bir iş mantığı (business logic) hatasını ve çözümünü göstermek için hazırladığım küçük C# simülasyonu ve arayüz demosu. Tamamen eğitim ve mimari inceleme amaçlıdır, herhangi bir kurumla bağlantılı değildir.
 
 ## Sorun Nasıl Oluşuyor?
